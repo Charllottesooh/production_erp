@@ -275,9 +275,12 @@
 
 <header class="no-print">
   <div class="header-flex">
-    <div>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <button type="button" id="mobileMenuToggle" class="mobile-menu-toggle" aria-label="메뉴 열기" onclick="toggleMobileNav()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg></button>
+      <div>
       <h1><span class="header-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V9l5 3V9l5 3V4h4v17"/><path d="M8 17h1"/><path d="M12 17h1"/><path d="M16 17h1"/></svg></span><span>생산관리 ERP</span> <span class="app-version">v2.5</span></h1>
       <div class="subtitle">원재료 → 반제품 → 완제품 2단계 ·  · FIFO 원가 · 클라우드</div>
+      </div>
     </div>
     <div id="cloudStatus" class="cloud-status disconnected"><span class="dot"></span><span class="text">클라우드 미연결</span></div>
   </div>
@@ -305,6 +308,7 @@
     <button data-tab="cloud"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21H9.6v-.09A1.7 1.7 0 0 0 8.5 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3V9.6h.09A1.7 1.7 0 0 0 4.6 8.5a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3h4v.09A1.7 1.7 0 0 0 15.5 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.4.25.76.6 1 1 .2.34.32.72.4 1.1h.1v4h-.1c-.38.08-.76.2-1.1.4z"/></svg><span>설정/백업</span></button>
   </div>
 </nav>
+<div id="mobileNavOverlay" class="no-print" onclick="closeMobileNav()"></div>
 
 <main>
   <div id="backupAlert" class="alert-banner no-print" style="display:none;"></div>
@@ -2831,8 +2835,10 @@ function checkBackupAlert(){
 function saveBackupSettings(){ const d=parseInt(document.getElementById('backupDays').value); if(isNaN(d)||d<1) return toast('1 이상','error'); state.settings.backupDays=d; saveState(); toast('저장됨','success'); checkBackupAlert(); }
 
 // ========== TABS / PRINT ==========
+function toggleMobileNav(){ document.body.classList.toggle('nav-open'); }
+function closeMobileNav(){ document.body.classList.remove('nav-open'); }
 document.querySelectorAll('nav button').forEach(btn=>{
-  btn.onclick=()=>{ document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active')); document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active')); btn.classList.add('active'); document.getElementById(btn.dataset.tab).classList.add('active'); renderAll(); };
+  btn.onclick=()=>{ document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active')); document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active')); btn.classList.add('active'); document.getElementById(btn.dataset.tab).classList.add('active'); renderAll(); closeMobileNav(); };
 });
 function printTab(tabId,title){
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('print-active'));
@@ -3345,12 +3351,64 @@ tbody tr:hover td { background: #f1f9fa; }
   main { padding-right: 22px; padding-left: 22px; }
 }
 
+/* ===== 햄버거 버튼: 데스크톱 숨김, 모바일만 표시 ===== */
+.mobile-menu-toggle { display: none; background: rgba(255,255,255,0.18); border: none; color: #fff; width: 40px; height: 40px; border-radius: 10px; cursor: pointer; align-items: center; justify-content: center; flex: 0 0 auto; }
+.mobile-menu-toggle svg { width: 22px; height: 22px; }
+#mobileNavOverlay { display: none; }
+
+/* ===== 모바일/태블릿 (1023px 이하): 전체폭 + 슬라이드 사이드바 ===== */
 @media (max-width: 1023px) {
-  body { min-width: 820px; padding-left: 236px !important; }
-  header.no-print { left: 236px; }
-  body > nav.erp-nav { left: 0; width: 236px; }
-  #dashboard > .stat-row, #dashboard > .dashboard-stock, #dashboard > .dashboard-alerts { grid-column: 1 / -1; grid-row: auto; }
-  #dashboard > .stat-row { grid-template-columns: repeat(3, minmax(0,1fr)); grid-template-rows: none; }
+  body { min-width: 0 !important; padding-left: 0 !important; -webkit-text-size-adjust: 100%; }
+  header.no-print { left: 0 !important; }
+  .mobile-menu-toggle { display: inline-flex; }
+
+  /* 사이드바: 기본 숨김 → 열면 왼쪽에서 슬라이드 */
+  body > nav.erp-nav {
+    left: 0 !important; width: 270px !important; max-width: 85vw;
+    transform: translateX(-100%); transition: transform 0.25s ease;
+    box-shadow: 8px 0 28px rgba(17,57,64,.15);
+  }
+  body.nav-open > nav.erp-nav { transform: translateX(0); }
+
+  /* 열렸을 때 어두운 배경 */
+  body.nav-open #mobileNavOverlay {
+    display: block; position: fixed; inset: 0; z-index: 290;
+    background: rgba(0,0,0,0.45);
+  }
+
+  /* 본문 전체폭 + 여백 축소 */
+  main { padding: 14px 12px !important; max-width: 100% !important; }
+  .card { padding: 14px !important; border-radius: 12px; margin-bottom: 12px; }
+  header { padding: 12px 14px !important; }
+  header h1 { font-size: 17px; }
+  header .subtitle { display: none; }
+
+  /* 대시보드 카드 세로 정렬 */
+  #dashboard > .stat-row { grid-template-columns: 1fr !important; grid-template-rows: none !important; gap: 10px; }
+  #dashboard > .stat-row, #dashboard > .dashboard-stock, #dashboard > .dashboard-alerts { grid-column: 1 / -1 !important; grid-row: auto !important; }
+
+  /* 모든 표: 가로 스크롤로 넘침 방지 */
+  main table { min-width: 560px; }
+  #master .sec > div[id$="List"],
+  #purchase #purchasesList,
+  #prod1 #p1List, #prod2 #p2List,
+  #ship #shipsList, #ledger #ledgerBody,
+  #report #reportMonthly, #report #reportSemi, #report #reportProduct, #report #reportClient {
+    overflow-x: auto !important; -webkit-overflow-scrolling: touch;
+  }
+
+  /* 입력 폼: 1열 */
+  .grid-2, .grid-3, .grid-4, .row-flex, .purchase-entry-grid { grid-template-columns: 1fr !important; }
+  .row-flex { flex-wrap: wrap; }
+  .row-flex > div, .row-flex > button { flex: 1 1 100%; min-width: 0; }
+
+  /* iOS 확대 방지: 입력 글자 16px */
+  input, select, textarea { font-size: 16px !important; }
+}
+
+@media (max-width: 480px) {
+  main table { min-width: 480px; font-size: 12.5px; }
+  .card h2 { font-size: 15px; }
 }
 
 @page reportPortrait { size: A4 portrait; margin: 10mm; }
