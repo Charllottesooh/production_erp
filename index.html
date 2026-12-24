@@ -6,6 +6,9 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+<meta http-equiv="Pragma" content="no-cache" />
+<meta http-equiv="Expires" content="0" />
 <title>생산관리 ERP (반제품·완제품 2단계)</title>
 
 <meta name="theme-color" content="#0a0d12">
@@ -3360,9 +3363,11 @@ tbody tr:hover td { background: #f1f9fa; }
 @media (max-width: 1023px) {
   body { min-width: 0 !important; padding-left: 0 !important; padding-top: 0 !important; -webkit-text-size-adjust: 100%; }
   /* 헤더: 모바일에선 고정 해제하고 문서 흐름 맨 위에 표시 (햄버거 보이게) */
-  header.no-print { position: sticky !important; top: 0 !important; left: 0 !important; right: 0 !important; width: 100% !important; min-height: 0 !important; z-index: 310; }
+  header.no-print { position: sticky !important; top: 0 !important; left: 0 !important; right: 0 !important; width: 100% !important; min-height: 0 !important; z-index: 310; background: linear-gradient(135deg, #087f8c, #00bdd4) !important; color: #fff !important; padding: 12px 14px !important; }
+  header.no-print h1, header.no-print .header-app-icon, header.no-print .app-version { color: #fff !important; }
+  header.no-print .header-app-icon { background: rgba(255,255,255,0.18) !important; }
   main { margin-top: 0 !important; }
-  .mobile-menu-toggle { display: inline-flex; }
+  .mobile-menu-toggle { display: inline-flex !important; }
 
   /* 사이드바: 기본 숨김 → 열면 왼쪽에서 슬라이드 */
   body > nav.erp-nav {
