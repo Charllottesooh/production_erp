@@ -275,6 +275,24 @@
 </style>
 </head>
 <body>
+<!-- 본인 계정 로그인 (DB가 잠겨 있고 로그인이 안 된 기기에서만 화면을 가림) -->
+<style>
+#lgGate{position:fixed;inset:0;z-index:100000;background:#F3F5F9;display:flex;align-items:center;justify-content:center;padding:16px;word-break:keep-all}
+#lgGate[hidden]{display:none}
+.lg-box{background:#fff;border:1px solid #DDE3EC;border-radius:12px;padding:32px 28px;width:100%;max-width:380px;color:#1F334D}
+.lg-box h2{font-size:19px;margin:0 0 6px}.lg-box p{font-size:13px;line-height:1.7;color:#5B6B80;margin:0 0 18px}
+.lg-box label{display:block;font-size:12px;font-weight:600;margin:0 0 12px}.lg-box input{display:block;width:100%;margin-top:5px;padding:11px 12px;font-size:15px}
+.lg-box button{width:100%;padding:12px;font-size:15px;font-weight:600}
+.lg-err{color:#C83232;font-size:13px;line-height:1.6;margin-top:10px}.lg-err:empty{display:none}
+#lgBar{background:#EEF3FA;border-left:4px solid #2364C8;padding:12px 18px;margin-bottom:18px;font-size:13px;line-height:1.7;color:#1F334D;word-break:keep-all}
+#lgBar.warn{background:#FDF1F1;border-color:#C83232}
+#lgBar form{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px}#lgBar input{width:220px;max-width:100%;padding:9px 12px;font-size:13px}
+#lgBar pre{font:12px/1.6 Consolas,monospace;background:#fff;color:#1F334D;border:1px solid #D9DFE8;padding:12px;margin:10px 0;overflow-x:auto;white-space:pre}
+</style>
+<div id="lgGate" class="no-print" hidden><div class="lg-box">
+  <h2>생산관리 ERP</h2><p>본인 계정으로 로그인해 주세요. 이 브라우저에서는 로그인이 유지됩니다.</p>
+  <form id="lgForm"><label>이메일<input type="email" autocomplete="username" required></label><label>비밀번호<input type="password" autocomplete="current-password" required></label><button type="submit" class="btn btn-primary">로그인</button><div class="lg-err" aria-live="polite"></div></form>
+</div></div>
 
 <header class="no-print">
   <div class="header-flex">
@@ -314,6 +332,7 @@
 <div id="mobileNavOverlay" class="no-print" onclick="closeMobileNav()"></div>
 
 <main>
+<div id="lgBar" class="no-print" hidden></div>
   <div id="backupAlert" class="alert-banner no-print" style="display:none;"></div>
   <div id="cloudAlert" class="danger-banner no-print" style="display:none;"></div>
 
@@ -691,13 +710,13 @@
         <li><b>빌드 → Firestore Database → 데이터베이스 만들기</b> → 위치 asia-northeast3(서울) → 테스트 모드로 시작</li>
         <li><b>프로젝트 설정(⚙️) → 내 앱 → 웹 앱(&lt;/&gt;) 추가</b> → firebaseConfig 객체 복사</li>
         <li>복사한 <b>firebaseConfig</b>를 위 입력란에 붙여넣고 <b>연결 &amp; 저장</b></li>
-        <li><b>Authentication → 로그인 방법 → 익명</b> 사용 설정 (보안규칙 대응)</li>
-        <li><b>Firestore 규칙</b>을 아래로 설정:
+        <li><b>Authentication → 로그인 방법 → 이메일/비밀번호</b> 사용 설정 후, <b>사용자 추가</b>로 본인 계정 생성</li>
+        <li>화면 위 안내에서 로그인한 뒤, 표시되는 <b>Firestore 규칙</b>을 복사해 게시 (아래는 형식 예시):
           <pre class="code">rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
     match /{doc=**} {
-      allow read, write: if request.auth != null;
+      allow read, write: if request.auth != null && request.auth.uid == '본인 계정 번호';
     }
   }
 }</pre>
@@ -2686,11 +2705,70 @@ function updateCloudStatus(){
 async function fbInit(config){
   if(fbApp){ try{await fbApp.delete();}catch(e){} fbApp=null; }
   fbApp=firebase.initializeApp(config); fbAuth=firebase.auth(); fbDb=firebase.firestore();
-  await new Promise((res,rej)=>{
-    fbAuth.onAuthStateChanged(u=>{ if(u){ fbReady=true; res(); } });
-    fbAuth.signInAnonymously().catch(rej);
-    setTimeout(()=>fbReady?res():rej(new Error('인증 타임아웃 - 익명 로그인 활성화 확인')),8000);
-  });
+  // 본인 계정으로 로그인되어 있으면 그대로 사용. 없을 때만 익명으로 시도하고, DB가 잠겨 거절되면 로그인 화면을 띄움
+  let u=await new Promise(res=>{ const off=fbAuth.onAuthStateChanged(x=>{ setTimeout(()=>off(),0); res(x); }); });
+  if(!u){ try{ await fbAuth.signInAnonymously(); u=fbAuth.currentUser; }catch(e){ if(!/operation-not-allowed|admin-restricted/.test(e.code||'')) throw e; } }
+  if(!u||!(await fbCanRead())) await lgGate();
+  fbReady=true; lgBar();
+}
+// 권한이 없을 때만 false (인터넷 끊김 등은 기존처럼 뒤 단계에서 처리)
+async function fbCanRead(){
+  try{ await fbDb.collection('erp').doc('ships_index').get(); return true; }
+  catch(e){ return e.code!=='permission-denied'; }
+}
+
+// ========== 본인 계정 로그인 · DB 잠금 확인 ==========
+const LG_NO='비밀번호가 맞지 않거나, 제품생산 Firebase에 계정이 아직 없습니다.';
+const LG_ERR={'auth/invalid-credential':LG_NO,'auth/invalid-login-credentials':LG_NO,'auth/internal-error':LG_NO,'auth/wrong-password':'비밀번호가 맞지 않습니다.','auth/user-not-found':'제품생산 Firebase에 계정이 아직 없습니다.','auth/operation-not-allowed':'Firebase에서 "이메일/비밀번호" 로그인을 먼저 켜주세요.','auth/too-many-requests':'여러 번 실패해 잠시 막혔습니다. 몇 분 뒤 다시 시도해 주세요.','auth/network-request-failed':'인터넷 연결을 확인해 주세요.'};
+function lgSubmit(form,after){
+  form.onsubmit=async e=>{
+    e.preventDefault(); const b=form.querySelector('button'),err=form.querySelector('.lg-err'),[m,p]=form.querySelectorAll('input'); b.disabled=true; err.textContent='';
+    try{ await fbAuth.signInWithEmailAndPassword(m.value.trim(),p.value); p.value=''; const x=await after(); if(x) err.textContent=x; }
+    catch(x){ err.textContent=LG_ERR[x.code]||('로그인 실패: '+(x.code||x.message)); }
+    b.disabled=false;
+  };
+}
+function lgGate(){
+  const g=document.getElementById('lgGate'); g.hidden=false;
+  return new Promise(done=>lgSubmit(document.getElementById('lgForm'),async()=>{
+    if(!(await fbCanRead())) return '이 계정은 자료를 볼 권한이 없습니다. Firebase 규칙의 계정 번호를 확인해 주세요.';
+    g.hidden=true; done();
+  }));
+}
+function lgBar(){
+  const box=document.getElementById('lgBar'),u=fbAuth.currentUser; let ok=null;
+  try{ ok=localStorage.getItem('prod_dbLocked'); }catch(e){}
+  if(!u||ok===u.uid){ box.hidden=true; return; }
+  box.hidden=false; box.className='no-print'+(u.isAnonymous?' warn':'');
+  if(u.isAnonymous){
+    box.innerHTML='<b>제품생산 DB 본인 계정 연결</b><div>Firebase에 만든 계정으로 한 번만 연결하면 이 브라우저에서는 계속 유지됩니다.</div><form><input type="email" placeholder="이메일" aria-label="이메일" autocomplete="username" required><input type="password" placeholder="비밀번호" aria-label="비밀번호" autocomplete="current-password" required><button type="submit" class="btn btn-primary">연결</button><div class="lg-err" aria-live="polite" style="width:100%;margin:0"></div></form>';
+    lgSubmit(box.querySelector('form'),async()=>{ lgBar(); }); return;
+  }
+  const text=`rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /{document=**} {\n      allow read, write: if request.auth != null\n        && request.auth.uid == '${u.uid}';\n    }\n  }\n}`;
+  box.innerHTML='<b>본인 계정 연결됨.</b> 마지막으로 아래 규칙을 Firebase에 게시하면 다른 사람은 접근할 수 없습니다.<pre></pre><button type="button" class="btn btn-secondary" id="lgCopy">규칙 복사</button> <button type="button" class="btn btn-secondary" id="lgCheck">게시했음, 잠겼는지 확인</button><div id="lgState" aria-live="polite"></div>';
+  box.querySelector('pre').textContent=text;
+  const c=document.getElementById('lgCopy'),k=document.getElementById('lgCheck'),m=document.getElementById('lgState');
+  c.onclick=async()=>{ try{ await navigator.clipboard.writeText(text); c.textContent='복사됨'; }catch(e){ getSelection().selectAllChildren(box.querySelector('pre')); } };
+  k.onclick=async()=>{
+    k.disabled=true; m.style.color=''; m.textContent='확인하는 중…';
+    try{
+      if(!(await dbIsLocked())){ m.style.color='#C83232'; m.textContent='아직 외부에서 읽을 수 있습니다. 규칙을 게시했는지 확인하고 1분 뒤 다시 눌러 주세요.'; }
+      else if(!(await fbCanRead())){ m.style.color='#C83232'; m.textContent='본인 계정도 막혀 있습니다. 규칙의 계정 번호가 위와 같은지 확인해 주세요.'; }
+      else{ try{ localStorage.setItem('prod_dbLocked',u.uid); }catch(e){} box.innerHTML='<b>잠금 완료.</b> 이제 본인 계정으로만 제품생산 자료를 보고 고칠 수 있습니다.'; return; }
+    }catch(e){ m.style.color='#C83232'; m.textContent='확인하지 못했습니다: '+(e.code||e.message); }
+    k.disabled=false;
+  };
+}
+// 외부인처럼 로그인 없이, 그리고 익명으로 읽어 보고 둘 다 거절되면 잠긴 것
+async function dbIsLocked(){
+  const app=firebase.initializeApp(state.cloud.config||fbApp.options,'lock-check');
+  try{
+    const a=app.auth(),d=app.firestore(); await a.setPersistence(firebase.auth.Auth.Persistence.NONE);
+    const open=()=>d.collection('erp').doc('ships_index').get({source:'server'}).then(()=>true,e=>{ if(e.code==='permission-denied') return false; throw e; });
+    if(await open()) return false;
+    try{ await a.signInAnonymously(); }catch(e){ if(/operation-not-allowed|admin-restricted/.test(e.code||'')) return true; throw e; }
+    try{ return !(await open()); } finally{ await a.currentUser.delete().catch(()=>{}); }
+  } finally{ await app.delete().catch(()=>{}); }
 }
 async function fbConnect(){
   const raw=document.getElementById('fbConfig').value.trim();
